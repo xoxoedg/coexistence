@@ -31,10 +31,15 @@ void coex_free_buffer(struct dma_buffer *buffer) {
 }
 
 
-const char bar0[] = "/sys/bus/pci/devices/0000:01:00.0/resource0";
-int open_bar0() {
-    int fd = open(bar0, O_RDWR);
+int open_bar0(const char *ctrl) {
+    char bar0[256];
+    int n = snprintf(bar0, sizeof(bar0), "/sys/class/nvme/%s/device/resource0", ctrl);
 
+    if (n < 0 || (size_t) n >= sizeof(bar0)) {
+        fprintf(stderr, "open bar0: Pfad '%s' failed\n", ctrl);
+    }
+
+    int fd = open(bar0, O_RDWR);
     if (fd == -1) {
         perror("Failed to open bar0");
         return -1;
@@ -84,8 +89,8 @@ int setup_queue_pair(struct coex_device *dev, uint16_t qid) {
     return create_queue_pair(&dev->queue_pair, dev->bar0, dev->stride, dev->nvme_fd, qid);
 }
 
-int coex_init(struct coex_device *dev, uint16_t qid) {
-    int fd_bar0 = open_bar0();
+int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
+    int fd_bar0 = open_bar0(ctrl);
     if (fd_bar0 == -1) {
         return -1;
     }

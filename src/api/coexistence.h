@@ -13,7 +13,7 @@ struct coex_device {
     struct nvme_queue_pair queue_pair;
     uint16_t cid;
 };
-int coex_init(struct coex_device *dev, uint16_t qid);
+int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid);
 int coex_close(struct coex_device *dev);
 int coex_read(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer);
 

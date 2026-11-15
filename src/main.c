@@ -10,9 +10,10 @@
 #define SLBA 2
 #define NLB 0
 #define BUF_SIZE 4096
-#define PATTERN "Wuff"
+#define PATTERN "WOWOWOWOWOW"
 
-int main() {
+int main(int argc, char *argv[]) {
+    const char *ctrl = (argc > 1) ? argv[1] : "nvme0";
     struct dma_buffer read_buff;
     struct dma_buffer write_buff;
     struct coex_device dev;
@@ -25,7 +26,7 @@ int main() {
         return -1;
     }
 
-    if (coex_init(&dev, 5) == -1) {
+    if (coex_init(&dev, ctrl, 5) == -1) {
         return -1;
     }
 
