@@ -27,7 +27,7 @@ int coex_alloc_buffer(size_t size, struct dma_buffer *buffer) {
 }
 
 void coex_free_buffer(struct dma_buffer *buffer) {
-   release_buffer(buffer->virtual_address, buffer->size); 
+   release_buffer(buffer->virtual_address); 
 }
 
 
@@ -36,7 +36,8 @@ int open_bar0(const char *ctrl) {
     int n = snprintf(bar0, sizeof(bar0), "/sys/class/nvme/%s/device/resource0", ctrl);
 
     if (n < 0 || (size_t) n >= sizeof(bar0)) {
-        fprintf(stderr, "open bar0: Pfad '%s' failed\n", ctrl);
+        fprintf(stderr, "open bar0: Path '%s' failed\n", ctrl);
+        return -1;
     }
 
     int fd = open(bar0, O_RDWR);
@@ -105,10 +106,10 @@ int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
 
     set_version(dev);
     set_stride(dev);
-
+    //Todo aus parameter lesen
     int fd_nvme = open_nvme_fd("/dev/nvme0");
     if (fd_nvme == -1) {
-        release_buffer((void *)dev->bar0, BAR0_SIZE);
+        munmap((void *) dev->bar0, BAR0_SIZE);
         close(fd_bar0);
         return -1;
     }
@@ -117,7 +118,7 @@ int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
     int queue_pair_init_ret = setup_queue_pair(dev, qid);
 
     if (queue_pair_init_ret == -1) {
-        release_buffer((void *)dev->bar0, BAR0_SIZE);
+        munmap((void *) dev->bar0, BAR0_SIZE);
         close(fd_nvme);
         close(fd_bar0);
         fprintf(stderr, "Initializing Queue failed: %d", qid);
@@ -198,7 +199,7 @@ int coex_write(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_
 
 int coex_close(struct coex_device *dev) {
     int ret = delete_queue_pair(dev->nvme_fd, &dev->queue_pair);
-    release_buffer((void *)dev->bar0, BAR0_SIZE);
+    munmap((void *)dev->bar0, BAR0_SIZE);
     close(dev->bar0_fd);
     close(dev->nvme_fd);
     return ret;

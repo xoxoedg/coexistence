@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
-#include <sys/mman.h>
 
 #define TIMEOUT 1000000000
 #define DOORBELL_BASE 0x1000
@@ -81,7 +80,6 @@ int create_cq(struct nvme_queue_pair queue_pair, int nvme_fd) {
     int cq_ret = ioctl(nvme_fd, NVME_IOCTL_ADMIN_CMD, &cq_cmd);
 
     if (log_status_field(cq_ret, "create cq") != 0) {
-        munmap((void *)cq_prp_buffer, CQ_QUEUE_BUFFER_SIZE);
         return -1;
     }
     return 0;
@@ -106,16 +104,14 @@ int create_queue_pair(struct nvme_queue_pair *queue_pair, volatile uint32_t *bar
     int cq_ret = create_cq(*queue_pair, nvme_fd);
 
     if (cq_ret == -1) {
-        release_queue_buffer((void *)queue_pair->cq.buffer, (void *)queue_pair->sq.buffer,
-            CQ_QUEUE_BUFFER_SIZE, SQ_QUEUE_BUFFER_SIZE);
+        release_queue_buffer((void *)queue_pair->cq.buffer, (void *)queue_pair->sq.buffer);
         return -1;
     }
 
     int sq_ret = create_sq(*queue_pair, nvme_fd);
 
     if (sq_ret == -1) {
-        release_queue_buffer((void *)queue_pair->cq.buffer, (void *)queue_pair->sq.buffer,
-            CQ_QUEUE_BUFFER_SIZE, SQ_QUEUE_BUFFER_SIZE);
+        release_queue_buffer((void *)queue_pair->cq.buffer, (void *)queue_pair->sq.buffer);
         return -1;
     }
     return 0;
@@ -149,7 +145,7 @@ int delete_queue_pair(int nvme_fd, struct nvme_queue_pair *queue_pair) {
         fprintf(stderr, "deleting sq failed: %d\n", queue_pair->qid);
         return -1;
     }
-    release_buffer((void *)queue_pair->sq.buffer, SQ_QUEUE_BUFFER_SIZE);
+    release_buffer((void *)queue_pair->sq.buffer);
 
     int cq_ret = delete_cq_queue(nvme_fd, queue_pair->qid);
 
@@ -158,7 +154,7 @@ int delete_queue_pair(int nvme_fd, struct nvme_queue_pair *queue_pair) {
         return -1;
     }
 
-    release_buffer((void *)queue_pair->cq.buffer, CQ_QUEUE_BUFFER_SIZE);
+    release_buffer((void *)queue_pair->cq.buffer);
 
     return 0;
 }

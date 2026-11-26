@@ -1,4 +1,5 @@
 #include "memory.h"
+#include "../nvme/nvme_types.h"
 #include <fcntl.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -8,6 +9,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#define HUGEPAGE_SIZE 2097152
 #define PAGE_SIZE 4096
 #define PAGEMAP_ENTRY_SIZE 8
 #define PFN_MASK ((1ULL << 55) - 1)
@@ -58,7 +60,13 @@ int virt_to_phys(void *virtual_address, uint64_t *physical_address) {
 }
 
 void *create_prp_buffer(size_t size) {
-    void *prp_buffer = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    if (size > HUGEPAGE_SIZE) {
+        fprintf(stderr, "buffer larger than hugepage size\n");
+        return NULL;
+    }
+
+
+    void *prp_buffer = mmap(NULL, HUGEPAGE_SIZE, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_HUGETLB, -1, 0);
 
     if (prp_buffer == MAP_FAILED) {
         perror("mmap  buffer");
@@ -71,18 +79,9 @@ void set_mem_buffer(void *prp_buffer, size_t size) {
     memset(prp_buffer, 0, size);
 }
 
-int lock_page(void *prp_buffer, size_t size) {
-    int status = mlock(prp_buffer, size);
-    if (status == -1) {
-        perror("mlock queue buffer");
-        return -1;
-    }
 
-    return status;
-}
-
-void release_buffer(void *buffer, size_t size) {
-    munmap(buffer, size);
+void release_buffer(void *buffer) {
+    munmap(buffer, HUGEPAGE_SIZE);
 }
 
 void *prepare_prp_buffer(size_t size) {
@@ -91,12 +90,8 @@ void *prepare_prp_buffer(size_t size) {
     if (prp_buffer == NULL) {
         return NULL;
     }
-
     set_mem_buffer(prp_buffer, size);
-    if (lock_page(prp_buffer, size) == -1) {
-        munmap(prp_buffer, size);
-        return NULL;
-    }
+  
     return prp_buffer;
 }
 
@@ -110,7 +105,7 @@ int create_dma_buffer(size_t size, struct dma_buffer *dma_buffer) {
     int ret = virt_to_phys(virtual_address, &physical_address);
 
     if (ret == -1) {
-        release_buffer(virtual_address, size);
+        release_buffer(virtual_address);
         return -1;
     }
 
@@ -120,7 +115,7 @@ int create_dma_buffer(size_t size, struct dma_buffer *dma_buffer) {
     return 0;
 }
 
-void release_queue_buffer(void *cq_buffer, void *sq_buffer, size_t cq_size, size_t sq_size) {
-    munmap(cq_buffer, cq_size);
-    munmap(sq_buffer, sq_size);
+void release_queue_buffer(void *cq_buffer, void *sq_buffer) {
+    release_buffer(cq_buffer);
+    release_buffer(sq_buffer);
 }
