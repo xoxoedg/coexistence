@@ -11,7 +11,6 @@ struct coex_device {
     int nvme_fd;
     uint32_t stride;
     struct nvme_queue_pair queue_pair;
-    uint16_t cid;
     uint64_t inflight;
 };
 int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid);

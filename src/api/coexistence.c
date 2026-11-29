@@ -123,61 +123,55 @@ int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
         fprintf(stderr, "Initializing Queue failed: %d", qid);
         return -1;
     }
-    dev->cid = 0;
 
     return 0;
 }
 
-int execute_io(struct coex_device *dev, struct nvme_sq_entry *sq_entry,
-    struct nvme_cq_entry *cq_entry, uint16_t current_cid) {
-    submit_command(&dev->queue_pair.sq, *sq_entry);
-    int poll_ret = poll_completion(&dev->queue_pair.cq, cq_entry);
-    if (poll_ret == -1) {
-        fprintf(stderr, "Polling time outed: Queue %d\n", dev->queue_pair.qid);
-        return -1;
-    }
-    struct nvme_status_field status_field = parse_status_field(cq_entry->dw3 >> 17);
-    uint32_t cid = get_cid(cq_entry->dw3);
-    if (cid != current_cid) {
-        fprintf(stderr, "Wrong cid (actual: %u | expected: %u)\n", cid, current_cid);
-        return -1;
-    }
-    uint32_t sqid = get_sqid(cq_entry->dw2);
-    if (sqid != dev->queue_pair.qid) {
-        fprintf(stderr, "Wrong sqid (actual: %u | expected %u\n", sqid, dev->queue_pair.qid);
-        return -1;
-    }
-    if (status_field.sct != 0 || status_field.sc != 0) {
-        fprintf(
-            stderr, "I/O failed with sct: %u / sc: 0x%02x\n", status_field.sct, status_field.sc);
-        return -1;
-    }
-
-    log_cid(cq_entry->dw3);
-    log_sqid(cq_entry->dw2);
-    return 0;
-}
 
 int coex_read(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
-    uint16_t current_cid = dev->cid;
-    struct nvme_sq_entry sq_entry
-        = create_read_entry(current_cid, slba, nlb, buffer->physical_address);
-    struct nvme_cq_entry cq_entry;
-    size_t bytes_to_read = (nlb + 1) * 512;
+    uint16_t cid;
+    if(dev->inflight != 0) {
+        fprintf(stderr, "Command already in queue \n");
+        return -1;
+    }
+    if(coex_read_submit(dev, slba, nlb, buffer, 0) == -1) {
+        return -1;
+    }
 
-    if (bytes_to_read > buffer->size || bytes_to_read > PAGESIZE) {
-        fprintf(stderr,
-            "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n",
-            buffer->size, bytes_to_read);
+    if (coex_poll(dev, &cid) == -1) {
         return -1;
     }
-    dev->cid += 1;
-    int execute_io_ret = execute_io(dev, &sq_entry, &cq_entry, current_cid);
-    if (execute_io_ret == -1) {
+
+    if (cid != 0) {
+       fprintf(stderr, "Wrong cid completed: %u\n", cid);
         return -1;
     }
+
     return 0;
 }
+
+int coex_write(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
+    uint16_t cid;
+    if(dev->inflight != 0) {
+        fprintf(stderr, "Command already in queue \n");
+        return -1;
+    }
+    if(coex_write_submit(dev, slba, nlb, buffer, 0) == -1) {
+        return -1;
+    }
+
+    if (coex_poll(dev, &cid) == -1) {
+        return -1;
+    }
+
+    if (cid != 0) {
+       fprintf(stderr, "Wrong cid completed: %u\n", cid);
+        return -1;
+    }
+
+    return 0;
+}
+
 
 int coex_read_submit(
     struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer, uint16_t cid) {
@@ -222,25 +216,7 @@ int coex_write_submit(
     return 0;
 }
 
-int coex_write(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
-    uint16_t current_cid = dev->cid;
-    struct nvme_sq_entry sq_entry
-        = create_write_entry(current_cid, slba, nlb, buffer->physical_address);
-    struct nvme_cq_entry cq_entry;
-    size_t bytes_to_write = (nlb + 1) * 512;
-    if (bytes_to_write > buffer->size || bytes_to_write > PAGESIZE) {
-        fprintf(stderr,
-            "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n",
-            buffer->size, bytes_to_write);
-        return -1;
-    }
-    dev->cid += 1;
-    int execute_io_ret = execute_io(dev, &sq_entry, &cq_entry, current_cid);
-    if (execute_io_ret == -1) {
-        return -1;
-    }
-    return 0;
-};
+
 
 int coex_poll(struct coex_device *dev, uint16_t *cid) {
     struct nvme_cq_entry cq_entry;

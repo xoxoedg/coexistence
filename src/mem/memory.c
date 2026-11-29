@@ -22,9 +22,9 @@ int virt_to_phys(void *virtual_address, uint64_t *physical_address) {
         perror("open pagemap failed ");
         return -1;
     }
-    uintptr_t page_number = (uintptr_t)virtual_address / PAGE_SIZE;
+    uintptr_t page_number = (uintptr_t) virtual_address / PAGE_SIZE;
     off_t pagemap_position = page_number * PAGEMAP_ENTRY_SIZE;
-    uintptr_t page_offset = (uintptr_t)virtual_address % PAGE_SIZE;
+    uintptr_t page_offset = (uintptr_t) virtual_address % PAGE_SIZE;
     off_t file_offset = lseek(fd, pagemap_position, SEEK_SET);
 
     if (file_offset == -1) {
