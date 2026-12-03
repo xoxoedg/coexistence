@@ -22,12 +22,12 @@ struct nvme_status_field parse_status_field(uint32_t status_field) {
     return nvme_status_field;
 }
 
-uint32_t get_cid(uint32_t dw3) {
-    return dw3 & CID_MASK;
+uint16_t get_cid(uint32_t dw3) {
+    return (uint16_t) (dw3 & CID_MASK);
 }
 
-uint32_t get_sqid(uint32_t dw2) {
-    return (dw2 >> SQID_SHIFT) & SQID_MASK;
+uint16_t get_sqid(uint32_t dw2) {
+    return (uint16_t) ((dw2 >> SQID_SHIFT) & SQID_MASK);
 }
 
 void log_cid(uint32_t dw3) {

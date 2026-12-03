@@ -1,9 +1,9 @@
 #include "coexistence.h"
+#include "../mem/memory.h"
 #include "../nvme/nvme_io_commands.h"
 #include "../nvme/nvme_log.h"
 #include "../nvme/nvme_queue_manager.h"
 #include "../nvme/nvme_types.h"
-#include "../mem/memory.h"
 #include <fcntl.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -16,7 +16,6 @@
 #define PAGESIZE 4096
 #define BLOCKSIZE 512
 
-
 int coex_alloc_buffer(size_t size, struct dma_buffer *buffer) {
     int ret = create_dma_buffer(size, buffer);
     if (ret == -1) {
@@ -27,15 +26,14 @@ int coex_alloc_buffer(size_t size, struct dma_buffer *buffer) {
 }
 
 void coex_free_buffer(struct dma_buffer *buffer) {
-   release_buffer(buffer->virtual_address); 
+    release_buffer(buffer->virtual_address);
 }
-
 
 int open_bar0(const char *ctrl) {
     char bar0[256];
     int n = snprintf(bar0, sizeof(bar0), "/sys/class/nvme/%s/device/resource0", ctrl);
 
-    if (n < 0 || (size_t) n >= sizeof(bar0)) {
+    if (n < 0 || (size_t)n >= sizeof(bar0)) {
         fprintf(stderr, "open bar0: Path '%s' failed\n", ctrl);
         return -1;
     }
@@ -91,6 +89,7 @@ int setup_queue_pair(struct coex_device *dev, uint16_t qid) {
 }
 
 int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
+    dev->inflight = 0;
     int fd_bar0 = open_bar0(ctrl);
     if (fd_bar0 == -1) {
         return -1;
@@ -106,10 +105,10 @@ int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
 
     set_version(dev);
     set_stride(dev);
-    //Todo aus parameter lesen
+    // Todo aus parameter lesen
     int fd_nvme = open_nvme_fd("/dev/nvme0");
     if (fd_nvme == -1) {
-        munmap((void *) dev->bar0, BAR0_SIZE);
+        munmap((void *)dev->bar0, BAR0_SIZE);
         close(fd_bar0);
         return -1;
     }
@@ -118,33 +117,125 @@ int coex_init(struct coex_device *dev, const char *ctrl, uint16_t qid) {
     int queue_pair_init_ret = setup_queue_pair(dev, qid);
 
     if (queue_pair_init_ret == -1) {
-        munmap((void *) dev->bar0, BAR0_SIZE);
+        munmap((void *)dev->bar0, BAR0_SIZE);
         close(fd_nvme);
         close(fd_bar0);
         fprintf(stderr, "Initializing Queue failed: %d", qid);
         return -1;
     }
-    dev->cid = 0;
 
     return 0;
 }
 
-int execute_io(struct coex_device *dev, struct nvme_sq_entry *sq_entry, struct nvme_cq_entry *cq_entry, uint16_t current_cid) {
-    submit_command(&dev->queue_pair.sq, *sq_entry);
-    int poll_ret = poll_completion(&dev->queue_pair.cq, cq_entry);
+
+int coex_read(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
+    uint16_t cid;
+    if(dev->inflight != 0) {
+        fprintf(stderr, "Command already in queue \n");
+        return -1;
+    }
+    if(coex_read_submit(dev, slba, nlb, buffer, 0) == -1) {
+        return -1;
+    }
+
+    if (coex_poll(dev, &cid) == -1) {
+        return -1;
+    }
+
+    if (cid != 0) {
+       fprintf(stderr, "Wrong cid completed: %u\n", cid);
+        return -1;
+    }
+
+    return 0;
+}
+
+int coex_write(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
+    uint16_t cid;
+    if(dev->inflight != 0) {
+        fprintf(stderr, "Command already in queue \n");
+        return -1;
+    }
+    if(coex_write_submit(dev, slba, nlb, buffer, 0) == -1) {
+        return -1;
+    }
+
+    if (coex_poll(dev, &cid) == -1) {
+        return -1;
+    }
+
+    if (cid != 0) {
+       fprintf(stderr, "Wrong cid completed: %u\n", cid);
+        return -1;
+    }
+
+    return 0;
+}
+
+
+int coex_read_submit(
+    struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer, uint16_t cid) {
+    struct nvme_sq_entry sq_entry = create_read_entry(cid, slba, nlb, buffer->physical_address);
+    size_t bytes_to_read = (nlb + 1) * 512;
+    if (bytes_to_read > buffer->size || bytes_to_read > PAGESIZE) {
+        fprintf(stderr,
+            "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n",
+            buffer->size, bytes_to_read);
+        return -1;
+    }
+
+    if (dev->inflight >= dev->queue_pair.sq.size - 1) {
+        fprintf(stderr, "Queue is full\n");
+        return -1;
+    }
+
+    submit_command(&dev->queue_pair.sq, sq_entry);
+    dev->inflight += 1;
+
+    return 0;
+}
+
+int coex_write_submit(
+    struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer, uint16_t cid) {
+    struct nvme_sq_entry sq_entry = create_write_entry(cid, slba, nlb, buffer->physical_address);
+    size_t bytes_to_write = (nlb + 1) * 512;
+    if (bytes_to_write > buffer->size || bytes_to_write > PAGESIZE) {
+        fprintf(stderr,
+            "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n",
+            buffer->size, bytes_to_write);
+        return -1;
+    }
+
+    if (dev->inflight >= dev->queue_pair.sq.size - 1) {
+        fprintf(stderr, "Queue is full\n");
+        return -1;
+    }
+    submit_command(&dev->queue_pair.sq, sq_entry);
+    dev->inflight += 1;
+
+    return 0;
+}
+
+
+
+int coex_poll(struct coex_device *dev, uint16_t *cid) {
+    struct nvme_cq_entry cq_entry;
+    if (dev->inflight == 0) {
+        fprintf(stderr, "no outstanding commands in queue\n");
+        return -1;
+    }
+    int poll_ret = poll_completion(&dev->queue_pair.cq, &cq_entry);
     if (poll_ret == -1) {
         fprintf(stderr, "Polling time outed: Queue %d\n", dev->queue_pair.qid);
         return -1;
     }
-    struct nvme_status_field status_field = parse_status_field(cq_entry->dw3 >> 17);
-    uint32_t cid = get_cid(cq_entry->dw3);
-    if (cid != current_cid) {
-        fprintf(stderr, "Wrong cid (actual: %u | expected: %u)\n", cid, current_cid);
-        return -1;
-    }
-    uint32_t sqid = get_sqid(cq_entry->dw2);
+    dev->inflight -= 1;
+    struct nvme_status_field status_field = parse_status_field(cq_entry.dw3 >> 17);
+    uint16_t cq_cid = get_cid(cq_entry.dw3);
+    *cid = cq_cid;
+    uint16_t sqid = get_sqid(cq_entry.dw2);
     if (sqid != dev->queue_pair.qid) {
-        fprintf(stderr, "Wrong sqid (actual: %u | expected %u\n", sqid, dev->queue_pair.qid);
+        fprintf(stderr, "Wrong sqid (actual: %u | expected %u)\n", sqid, dev->queue_pair.qid);
         return -1;
     }
     if (status_field.sct != 0 || status_field.sc != 0) {
@@ -153,49 +244,10 @@ int execute_io(struct coex_device *dev, struct nvme_sq_entry *sq_entry, struct n
         return -1;
     }
 
-    log_cid(cq_entry->dw3);
-    log_sqid(cq_entry->dw2);
+    log_cid(cq_entry.dw3);
+    log_sqid(cq_entry.dw2);
     return 0;
 }
-
-
-int coex_read(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
-    uint16_t current_cid = dev->cid;
-    struct nvme_sq_entry sq_entry
-        = create_read_entry(current_cid, slba, nlb, buffer->physical_address);
-    struct nvme_cq_entry cq_entry;
-    size_t bytes_to_read = (nlb + 1) * 512;
-
-    if (bytes_to_read > buffer->size || bytes_to_read > PAGESIZE) {
-        fprintf(stderr, "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n", buffer->size, bytes_to_read);
-        return -1;
-    } 
-    dev->cid += 1;
-    int execute_io_ret = execute_io(dev, &sq_entry, &cq_entry, current_cid);
-    if (execute_io_ret == -1) {
-        return -1;
-    }
-    return 0;
-}
-
-
-int coex_write(struct coex_device *dev, uint64_t slba, uint16_t nlb, struct dma_buffer *buffer) {
-    uint16_t current_cid = dev->cid;
-    struct nvme_sq_entry sq_entry= create_write_entry(current_cid, slba, nlb, buffer->physical_address);
-    struct nvme_cq_entry cq_entry;
-    size_t bytes_to_write = (nlb + 1) * 512;
-    if (bytes_to_write > buffer->size || bytes_to_write > PAGESIZE) {
-        fprintf(stderr, "Programm tried to access more memory than reserved | reserved %zu accesed %zu\n", buffer->size, bytes_to_write);
-        return -1;
-        } 
-    dev->cid += 1;
-    int execute_io_ret = execute_io(dev, &sq_entry, &cq_entry, current_cid);
-    if(execute_io_ret == -1) {
-        return -1;
-    }
-    return 0;
-};
-
 
 int coex_close(struct coex_device *dev) {
     int ret = delete_queue_pair(dev->nvme_fd, &dev->queue_pair);
