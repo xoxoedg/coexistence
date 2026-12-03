@@ -101,6 +101,13 @@ int create_sq(struct nvme_queue_pair queue_pair, int nvme_fd) {
 int create_queue_pair(struct nvme_queue_pair *queue_pair, volatile uint32_t *bar0, uint32_t stride,
     int nvme_fd, uint16_t qid) {
     *queue_pair = initialize_queue_pair(bar0, stride, qid);
+
+    if(queue_pair->sq.buffer == NULL || queue_pair->cq.buffer == NULL) {
+        fprintf(stderr, "Allocating buffer failed for qeues\n");
+        release_queue_buffer((void *)queue_pair->cq.buffer, (void *)queue_pair->sq.buffer);
+        return -1;
+    }
+
     int cq_ret = create_cq(*queue_pair, nvme_fd);
 
     if (cq_ret == -1) {

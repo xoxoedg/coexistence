@@ -81,7 +81,12 @@ void set_mem_buffer(void *prp_buffer, size_t size) {
 
 
 void release_buffer(void *buffer) {
-    munmap(buffer, HUGEPAGE_SIZE);
+    if (buffer == NULL) {
+        return;
+    }
+    if (munmap(buffer, HUGEPAGE_SIZE) == -1) {
+        perror("munap hugepage buffer");
+    }
 }
 
 void *prepare_prp_buffer(size_t size) {

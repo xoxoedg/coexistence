@@ -30,7 +30,9 @@ int main() {
         return -1;
     }
     uint64_t after = now_ns();
-    uint64_t latency = (after - before) / 1000;
+    double latency = (after - before) / 1000.0;
+    printf("data: %.21s\n", (char *)buff.virtual_address);
+    printf("latency: %.2f \n", latency);
 
 
     coex_free_buffer(&buff);

@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -Wconversion -std=gnu11 -02 -g
+CFLAGS = -Wall -Wextra -Wconversion -std=gnu11 -O2 -g
 DEPFLAGS = -MMD -MP
 BUILD = build
 SRC = $(wildcard src/*.c src/*/*.c)
