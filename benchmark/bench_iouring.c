@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <sys/types.h>
 
 #include "common.h"
 #include <asm-generic/errno-base.h>
@@ -137,6 +138,16 @@ static int io_uring_get(struct io_uring *ring, uint16_t *cid) {
 
 }
 
+static uint64_t get_next_block_offset(uint64_t *seq_block, struct bench_config config) {
+    if (config.isRandom) {
+        return (next_random() % NUM_SLOTS) * 4096;
+    }
+    uint64_t block = *seq_block;
+    *seq_block = (*seq_block + 1) % NUM_SLOTS; 
+
+    return block * 4096;
+}
+
 int main(int argc, char *argv[]) {
     struct bench_stats stats;
     struct slot slots[MAX_QD];
@@ -175,25 +186,23 @@ int main(int argc, char *argv[]) {
         return_code = -1;
         goto cleanup_without_latencies;
     }
-
+    uint64_t seq_block = 0;
     uint64_t start_warm_up = now_ns();
     while (now_ns() - start_warm_up < WARMUP_NS) {
-        uint64_t slot = (next_random() % NUM_SLOTS);
-        uint64_t offset = slot * 4096;
-        if (uring_io(&ring, fd, slots[0].buffer, offset, config.isWrite) < 0) {
-            fprintf(stderr, "Io_uring warm up %s failed offset: %" PRIu64 "\n", argv[1], offset);
+        uint64_t block_offset = get_next_block_offset(&seq_block, config);
+        if (uring_io(&ring, fd, slots[0].buffer, block_offset, config.isWrite) < 0) {
+            fprintf(stderr, "Io_uring warm up %s failed offset: %" PRIu64 "\n", argv[1], block_offset);
             return_code = -1;
             goto cleanup;
         }
     }
 
     for (uint16_t i = 0; i < config.qd; i++) {
-        uint64_t slot = (next_random() % NUM_SLOTS);
-        uint64_t offset = slot * 4096;
+        uint64_t block_offset = get_next_block_offset(&seq_block, config);
         uint64_t before = now_ns();
         slots[i].before = before;
-        if (uring_async_io(&ring, fd, slots[i].buffer, offset, config.isWrite, i) < 0) {
-            fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], offset);
+        if (uring_async_io(&ring, fd, slots[i].buffer, block_offset, config.isWrite, i) < 0) {
+            fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], block_offset);
             return_code = -1;
             goto cleanup;
         };
@@ -202,10 +211,9 @@ int main(int argc, char *argv[]) {
     uint64_t start = now_ns();
     while (now_ns() - start < DURATION_NS && ops < MAX_SAMPLES) {
         uint16_t cid;
-        uint64_t slot = (next_random() % NUM_SLOTS);
-        uint64_t offset = slot * 4096;
+        uint64_t block_offset = get_next_block_offset(&seq_block, config);
         if (io_uring_get(&ring, &cid) < 0) {
-            fprintf(stderr, "Io_uring get %s failed offset: %" PRIu64 "\n", argv[1], offset);
+            fprintf(stderr, "Io_uring get %s failed offset: %" PRIu64 "\n", argv[1], block_offset);
             return_code = -1;
             goto cleanup;
         }
@@ -213,10 +221,9 @@ int main(int argc, char *argv[]) {
         latencies[ops] = after - slots[cid].before;
         ops++;
 
-        slot = (next_random() % NUM_SLOTS);
         slots[cid].before = now_ns();
-        if (uring_async_io(&ring, fd, slots[cid].buffer, offset, config.isWrite, cid) < 0) {
-            fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], offset);
+        if (uring_async_io(&ring, fd, slots[cid].buffer, block_offset, config.isWrite, cid) < 0) {
+            fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], block_offset);
             return_code = -1;
             goto cleanup;
         }

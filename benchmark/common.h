@@ -18,6 +18,8 @@ struct bench_config {
     uint16_t qd;
     char *csv;
     int isWrite;
+    int isRandom;
+    char *mode;
 };
 
 struct bench_stats {

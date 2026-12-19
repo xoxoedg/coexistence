@@ -104,14 +104,25 @@ int fill_bench_stats(struct bench_stats *stats, uint64_t *latencies, uint64_t op
 
 int argument_parser(int argc, char *argv[], struct bench_config *config){
     char *end;
-    if (argc != 4) {
-        fprintf(stderr, "Program failed: ./bench <op> <qd> <csv>\n");
+    if (argc != 5) {
+        fprintf(stderr, "Program failed: ./bench <op> <qd> <csv> <mode>\n");
         return -1;
     }
+
     unsigned long qd = strtoul(argv[2], &end, 10);
     if (qd < MIN_QD || qd > MAX_QD) {
         fprintf(stderr, "QD min: 1 | QD max: 63");
         return -1;
+    }
+
+    if (strcmp(argv[4], "random") == 0) {
+        config->isRandom = 1;
+        config->mode = "random";
+    } else if(strcmp(argv[4], "random") == 0){
+        config->isRandom = 0;
+        config->mode = "sequential";
+    } else {
+        fprintf(stderr, "not valid mode: %s\n", argv[4]);
     }
 
     if (strcmp(argv[1], "write") == 0) {
@@ -137,7 +148,7 @@ int write_csv_latencies(const char *path, const uint64_t *latencies, uint64_t op
     }
     fprintf(file, "lat_ns\n");
     for (uint64_t i = 0; i< ops;i++) {
-        fprintf(file, "%" PRIu64 "\n", latencies[1]);
+        fprintf(file, "%" PRIu64 "\n", latencies[i]);
     }
 
     if (fclose(file) != 0) {
@@ -157,11 +168,12 @@ int write_csv_summary(const struct bench_stats *stats, const char* name, const s
         return -1;
     }
     if (ftell(file) == 0) {
-        fprintf(file, "name,op,qd,ops,durations_ns,iops,avg_ns,min_ns,max_ns,p50_ns,p95_ns,p99_ns,p99_9_ns,p99_99_ns,p99_999_ns\n");
+        fprintf(file, "name,mode,op,qd,ops,durations_ns,iops,avg_ns,min_ns,max_ns,p50_ns,p95_ns,p99_ns,p99_9_ns,p99_99_ns,p99_999_ns\n");
     }
 
-    fprintf(file,"%s,%s,%u,%" PRIu64 ",%" PRIu64 ",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n",
+    fprintf(file,"%s,%s,%s,%u,%" PRIu64 ",%" PRIu64 ",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n",
             name,
+            config->mode,
             config->isWrite ? "write" : "read" ,
             config->qd,
             stats->ops,

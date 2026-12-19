@@ -9,7 +9,6 @@
 #include <string.h>
 #include <time.h>
 
-
 struct slot {
     struct dma_buffer buffer;
     uint64_t before;
@@ -54,6 +53,16 @@ static int coex_async_io(
     }
 }
 
+static uint64_t get_next_slba(uint64_t *seq_lba, struct bench_config config) {
+    if (config.isRandom) {
+        return (next_random() % NUM_SLOTS) * 8;
+    }
+    uint64_t slba = *seq_lba;
+    *seq_lba = (*seq_lba + 8) % (NUM_SLOTS * 8);
+
+    return slba;
+}
+
 int main(int argc, char *argv[]) {
     struct bench_stats stats;
     struct slot slots[MAX_QD];
@@ -83,9 +92,10 @@ int main(int argc, char *argv[]) {
         coex_close(&dev);
         return -1;
     }
+    uint64_t seq_lba = 0;
     uint64_t start_warm_up = now_ns();
     while (now_ns() - start_warm_up < WARMUP_NS) {
-        uint64_t slba = (next_random() % NUM_SLOTS) * 8;
+        uint64_t slba = get_next_slba(&seq_lba, config);
         if (coex_io(&dev, slba, &slots[0].buffer, config.isWrite) == -1) {
             fprintf(stderr, "Coex %s failed SLBA: %" PRIu64 "\n", argv[1], slba);
             return_code = -1;
@@ -94,7 +104,7 @@ int main(int argc, char *argv[]) {
     }
 
     for (uint16_t i = 0; i < config.qd; i++) {
-        uint64_t slba = (next_random() % NUM_SLOTS) * 8;
+        uint64_t slba = get_next_slba(&seq_lba, config);
         uint64_t before = now_ns();
         slots[i].before = before;
         if (coex_async_io(&dev, slba, &slots[i].buffer, config.isWrite, i) == -1) {
@@ -107,7 +117,7 @@ int main(int argc, char *argv[]) {
     uint64_t start = now_ns();
     while (now_ns() - start < DURATION_NS && ops < MAX_SAMPLES) {
         uint16_t cid;
-        uint64_t slba = (next_random() % NUM_SLOTS) * 8;
+        uint64_t slba = get_next_slba(&seq_lba, config);
         if (coex_poll(&dev, &cid) == -1) {
             fprintf(stderr, "Coex %s failed SLBA: %" PRIu64 "\n", argv[1], slba);
             return_code = -1;
@@ -116,7 +126,6 @@ int main(int argc, char *argv[]) {
         uint64_t after = now_ns();
         latencies[ops] = after - slots[cid].before;
         ops++;
-        slba = (next_random() % NUM_SLOTS) * 8;
         uint64_t before = now_ns();
         slots[cid].before = before;
         if (coex_async_io(&dev, slba, &slots[cid].buffer, config.isWrite, cid) == -1) {
@@ -140,18 +149,18 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    if(write_csv_latencies(config.csv, latencies, ops)) {
+    if (write_csv_latencies(config.csv, latencies, ops)) {
         return_code = -1;
         goto cleanup;
     }
 
-    if(fill_bench_stats(&stats, latencies, ops, elapsed) == -1) {
+    if (fill_bench_stats(&stats, latencies, ops, elapsed) == -1) {
         fprintf(stderr, "Failed to generate stats\n");
         return_code = -1;
         goto cleanup;
     };
 
-    if(write_csv_summary(&stats, "coex", &config) == -1) {
+    if (write_csv_summary(&stats, "coex", &config) == -1) {
         return_code = -1;
         goto cleanup;
     };
