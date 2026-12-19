@@ -138,6 +138,7 @@ static int io_uring_get(struct io_uring *ring, uint16_t *cid) {
 }
 
 int main(int argc, char *argv[]) {
+    struct bench_stats stats;
     struct slot slots[MAX_QD];
     struct bench_config config;
     int ret = argument_parser(argc, argv, &config);
@@ -172,7 +173,7 @@ int main(int argc, char *argv[]) {
     if (latencies == NULL) {
         fprintf(stderr, "Failed to allocate laenty array\n");
         return_code = -1;
-        goto cleanup;
+        goto cleanup_without_latencies;
     }
 
     uint64_t start_warm_up = now_ns();
@@ -181,7 +182,6 @@ int main(int argc, char *argv[]) {
         uint64_t offset = slot * 4096;
         if (uring_io(&ring, fd, slots[0].buffer, offset, config.isWrite) < 0) {
             fprintf(stderr, "Io_uring warm up %s failed offset: %" PRIu64 "\n", argv[1], offset);
-            free(latencies);
             return_code = -1;
             goto cleanup;
         }
@@ -194,7 +194,6 @@ int main(int argc, char *argv[]) {
         slots[i].before = before;
         if (uring_async_io(&ring, fd, slots[i].buffer, offset, config.isWrite, i) < 0) {
             fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], offset);
-            free(latencies);
             return_code = -1;
             goto cleanup;
         };
@@ -218,7 +217,6 @@ int main(int argc, char *argv[]) {
         slots[cid].before = now_ns();
         if (uring_async_io(&ring, fd, slots[cid].buffer, offset, config.isWrite, cid) < 0) {
             fprintf(stderr, "Io_uring %s failed offset: %" PRIu64 "\n", argv[1], offset);
-            free(latencies);
             return_code = -1;
             goto cleanup;
         }
@@ -229,27 +227,46 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Max samples size reached|Time: %.2f\n", seconds);
     }
 
-    print_results(latencies, ops, seconds);
 
     for (int i=0; i<config.qd;i++) {
         uint16_t cid;
         if(io_uring_get(&ring, &cid) < 0) {
             return_code = -1;
-            free(latencies);
             goto cleanup;
         }
     }
+    if(write_csv_latencies(config.csv, latencies, ops)) {
+        return_code = -1;
+        goto cleanup;
+    }
 
-    free(latencies);
+    if(fill_bench_stats(&stats, latencies, ops, elapsed) == -1) {
+        fprintf(stderr, "Failed to generate stats\n");
+        return_code = -1;
+        goto cleanup;
+    };
+
+    if(write_csv_summary(&stats, "io_uring", &config) == -1) {
+        return_code = -1;
+        goto cleanup;
+    };
+    print_results(latencies, ops, seconds);
 
 cleanup:
     io_uring_queue_exit(&ring);
     free_slot_array(config.qd, slots);
     close(fd);
+    free(latencies);
     return return_code;
 
 
 cleanup_without_slot_array:
+    io_uring_queue_exit(&ring);
+    close(fd);
+    return return_code;
+
+cleanup_without_latencies:
+    free_slot_array(config.qd, slots);
     io_uring_queue_exit(&ring);
     close(fd);
     return return_code;

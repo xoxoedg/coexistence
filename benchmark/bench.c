@@ -55,6 +55,7 @@ static int coex_async_io(
 }
 
 int main(int argc, char *argv[]) {
+    struct bench_stats stats;
     struct slot slots[MAX_QD];
     struct bench_config config;
     int return_code = 0;
@@ -138,6 +139,22 @@ int main(int argc, char *argv[]) {
             goto cleanup;
         }
     }
+
+    if(write_csv_latencies(config.csv, latencies, ops)) {
+        return_code = -1;
+        goto cleanup;
+    }
+
+    if(fill_bench_stats(&stats, latencies, ops, elapsed) == -1) {
+        fprintf(stderr, "Failed to generate stats\n");
+        return_code = -1;
+        goto cleanup;
+    };
+
+    if(write_csv_summary(&stats, "coex", &config) == -1) {
+        return_code = -1;
+        goto cleanup;
+    };
     print_results(latencies, ops, seconds);
 
 cleanup:

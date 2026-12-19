@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include "common.h"
 #include <math.h>
 #include <stdint.h>
@@ -6,8 +7,6 @@
 #include <string.h>
 #include <time.h>
 static uint64_t rng_state = 42;
-
-
 
 uint64_t calculate_percentiles(const uint64_t *sorted, uint64_t n, double p) {
     double position = ceil(p / 100.0 * n);
@@ -75,6 +74,34 @@ int print_results(uint64_t *latencies, uint64_t ops, double seconds) {
     return 0; 
 }
 
+int fill_bench_stats(struct bench_stats *stats, uint64_t *latencies, uint64_t ops, uint64_t duration_ns) {
+    if(ops == 0) {
+        fprintf(stderr, "No operations \n");
+        return -1;
+    }
+    
+     uint64_t sum = 0;
+     for (uint64_t i=0; i < ops; i++) {
+        sum += latencies[i];
+    }
+    double duration_seconds =  duration_ns / 1000000000.0;
+    qsort(latencies, ops, sizeof(uint64_t), compare);
+    stats->duration_ns = duration_ns;
+    stats->ops = ops;
+    stats->average = ((double) sum / ops);
+    stats->iops = (double) ops / duration_seconds;
+    stats->max_lat = latencies[ops-1];
+    stats->min_lat = latencies[0];
+    stats->percentile_50_00 = calculate_percentiles(latencies, ops, 50.0);
+    stats->percentile_95_00 = calculate_percentiles(latencies, ops, 95.0);
+    stats->percentile_99_00 = calculate_percentiles(latencies, ops, 99.0);
+    stats->percentile_99_90 = calculate_percentiles(latencies, ops, 99.90);
+    stats->percentile_99_99 = calculate_percentiles(latencies, ops, 99.99);
+    stats->percentile_99_999 = calculate_percentiles(latencies, ops, 99.999);
+
+    return 0;
+}
+
 int argument_parser(int argc, char *argv[], struct bench_config *config){
     char *end;
     if (argc != 4) {
@@ -82,7 +109,7 @@ int argument_parser(int argc, char *argv[], struct bench_config *config){
         return -1;
     }
     unsigned long qd = strtoul(argv[2], &end, 10);
-    if (qd < 1 || qd > 63) {
+    if (qd < MIN_QD || qd > MAX_QD) {
         fprintf(stderr, "QD min: 1 | QD max: 63");
         return -1;
     }
@@ -101,3 +128,60 @@ int argument_parser(int argc, char *argv[], struct bench_config *config){
 
     return 0;
 }
+
+int write_csv_latencies(const char *path, const uint64_t *latencies, uint64_t ops) {
+    FILE *file = fopen(path, "w");
+    if (file == NULL) {
+        perror("fopen failed");
+        return -1;
+    }
+    fprintf(file, "lat_ns\n");
+    for (uint64_t i = 0; i< ops;i++) {
+        fprintf(file, "%" PRIu64 "\n", latencies[1]);
+    }
+
+    if (fclose(file) != 0) {
+        perror("fclose failed");
+        return -1;
+    }
+    return 0;
+}
+
+
+int write_csv_summary(const struct bench_stats *stats, const char* name, const struct bench_config *config) {
+    FILE *file;
+    file = fopen("../summary.csv", "a");
+
+    if (file == NULL) {
+        perror("fopen failed");
+        return -1;
+    }
+    if (ftell(file) == 0) {
+        fprintf(file, "name,op,qd,ops,durations_ns,iops,avg_ns,min_ns,max_ns,p50_ns,p95_ns,p99_ns,p99_9_ns,p99_99_ns,p99_999_ns\n");
+    }
+
+    fprintf(file,"%s,%s,%u,%" PRIu64 ",%" PRIu64 ",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n",
+            name,
+            config->isWrite ? "write" : "read" ,
+            config->qd,
+            stats->ops,
+            stats->duration_ns,
+            stats->iops,
+            stats->average,
+            stats->min_lat,
+            stats->max_lat,
+            stats->percentile_50_00,
+            stats->percentile_95_00,
+            stats->percentile_99_00,
+            stats->percentile_99_90,
+            stats->percentile_99_99,
+            stats->percentile_99_999
+            );
+
+     if (fclose(file) != 0) {
+        perror("fclose failed");
+        return -1;
+    }
+    return 0;
+}
+
