@@ -244,8 +244,6 @@ int coex_poll(struct coex_device *dev, uint16_t *cid) {
         return -1;
     }
 
-    log_cid(cq_entry.dw3);
-    log_sqid(cq_entry.dw2);
     return 0;
 }
 

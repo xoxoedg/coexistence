@@ -75,4 +75,29 @@ int print_results(uint64_t *latencies, uint64_t ops, double seconds) {
     return 0; 
 }
 
+int argument_parser(int argc, char *argv[], struct bench_config *config){
+    char *end;
+    if (argc != 4) {
+        fprintf(stderr, "Program failed: ./bench <op> <qd> <csv>\n");
+        return -1;
+    }
+    unsigned long qd = strtoul(argv[2], &end, 10);
+    if (qd < 1 || qd > 63) {
+        fprintf(stderr, "QD min: 1 | QD max: 63");
+        return -1;
+    }
 
+    if (strcmp(argv[1], "write") == 0) {
+        config->isWrite = 1;
+    } else if (strcmp(argv[1], "read") == 0) {
+        config->isWrite = 0;
+    } else {
+        fprintf(stderr, "Non valid operation: %s\n", argv[1]);
+        return -1;
+    }
+
+    config->csv = argv[3];
+    config->qd = (uint16_t) (qd);
+
+    return 0;
+}
