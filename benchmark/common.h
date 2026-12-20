@@ -11,7 +11,7 @@
 #define MAX_SAMPLES (MAX_IOPS * DURATION_SECONDS)
 #define WARMUP_SECONDS 5
 #define WARMUP_NS (WARMUP_SECONDS * 1000000000ULL)
-#define MAX_QD 63
+#define MAX_QD 256 
 #define MIN_QD 1
 
 struct bench_config {

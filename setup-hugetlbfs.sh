@@ -1,6 +1,6 @@
 #! /bin/bash
 set -euo pipefail
-EXPECTED_PAGES=100
+EXPECTED_PAGES=300
 FILE=/proc/sys/vm/nr_hugepages
 
 if [[ $EUID -ne 0 ]]; then

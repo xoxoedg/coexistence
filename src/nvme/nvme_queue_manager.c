@@ -11,8 +11,8 @@
 
 #define TIMEOUT 1000000000
 #define DOORBELL_BASE 0x1000
-#define CQ_QUEUE_BUFFER_SIZE 1024
-#define SQ_QUEUE_BUFFER_SIZE 4096
+#define CQ_QUEUE_BUFFER_SIZE 16384
+#define SQ_QUEUE_BUFFER_SIZE 65536
 #define CQE_PHASE_MASK 0x00010000
 
 int delete_cq_queue(int nvme_fd, uint16_t qid);

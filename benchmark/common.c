@@ -111,7 +111,7 @@ int argument_parser(int argc, char *argv[], struct bench_config *config){
 
     unsigned long qd = strtoul(argv[2], &end, 10);
     if (qd < MIN_QD || qd > MAX_QD) {
-        fprintf(stderr, "QD min: 1 | QD max: 63");
+        fprintf(stderr, "QD min: 1 | QD max: 256");
         return -1;
     }
 
