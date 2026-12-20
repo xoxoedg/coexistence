@@ -39,14 +39,14 @@ uint64_t now_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
 }
 
-uint64_t *create_latencies_buff(void) {
-    uint64_t *latencies = malloc(MAX_SAMPLES * sizeof(uint64_t));
+uint64_t *create_samples_buff(void) {
+    uint64_t *samples = malloc(MAX_SAMPLES * sizeof(uint64_t));
 
-    if (latencies == NULL) {
+    if (samples == NULL) {
         return NULL;
     }
-    memset(latencies, 0, MAX_SAMPLES * sizeof(uint64_t));
-    return latencies;
+    memset(samples, 0, MAX_SAMPLES * sizeof(uint64_t));
+    return samples;
 }
 
 int print_results(uint64_t *latencies, uint64_t ops, double seconds) {
@@ -118,11 +118,12 @@ int argument_parser(int argc, char *argv[], struct bench_config *config){
     if (strcmp(argv[4], "random") == 0) {
         config->isRandom = 1;
         config->mode = "random";
-    } else if(strcmp(argv[4], "random") == 0){
+    } else if(strcmp(argv[4], "sequential") == 0){
         config->isRandom = 0;
         config->mode = "sequential";
     } else {
         fprintf(stderr, "not valid mode: %s\n", argv[4]);
+        return -1;
     }
 
     if (strcmp(argv[1], "write") == 0) {
@@ -140,15 +141,15 @@ int argument_parser(int argc, char *argv[], struct bench_config *config){
     return 0;
 }
 
-int write_csv_latencies(const char *path, const uint64_t *latencies, uint64_t ops) {
+int write_csv_samples(const char *path, const uint64_t *timestamps,const uint64_t *latencies, uint64_t ops) {
     FILE *file = fopen(path, "w");
     if (file == NULL) {
         perror("fopen failed");
         return -1;
     }
-    fprintf(file, "lat_ns\n");
+    fprintf(file, "t_ns,lat_ns\n");
     for (uint64_t i = 0; i< ops;i++) {
-        fprintf(file, "%" PRIu64 "\n", latencies[i]);
+        fprintf(file, "%" PRIu64 ",%" PRIu64 "\n", timestamps[i],latencies[i]);
     }
 
     if (fclose(file) != 0) {

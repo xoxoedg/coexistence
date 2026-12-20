@@ -84,11 +84,18 @@ int main(int argc, char *argv[]) {
         coex_close(&dev);
         return -1;
     };
-
-    uint64_t *latencies = create_latencies_buff();
+    uint64_t *latencies = create_samples_buff();
     if (latencies == NULL) {
         fprintf(stderr, "Failed to allocate laenty array\n");
         free_slot_array(config.qd, slots);
+        coex_close(&dev);
+        return -1;
+    }
+    uint64_t *timestamps = create_samples_buff();
+    if (timestamps == NULL) {
+          fprintf(stderr, "Failed to allocate timestamps array\n");
+        free_slot_array(config.qd, slots);
+        free(latencies);
         coex_close(&dev);
         return -1;
     }
@@ -126,6 +133,7 @@ int main(int argc, char *argv[]) {
         uint64_t after = now_ns();
         latencies[ops] = after - slots[cid].before;
         ops++;
+        timestamps[ops] = after - start; 
         uint64_t before = now_ns();
         slots[cid].before = before;
         if (coex_async_io(&dev, slba, &slots[cid].buffer, config.isWrite, cid) == -1) {
@@ -149,7 +157,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    if (write_csv_latencies(config.csv, latencies, ops)) {
+    if (write_csv_samples(config.csv, timestamps, latencies, ops)) {
         return_code = -1;
         goto cleanup;
     }
@@ -170,5 +178,6 @@ cleanup:
     free(latencies);
     free_slot_array(config.qd, slots);
     coex_close(&dev);
+    free(timestamps);
     return return_code;
 }

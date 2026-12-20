@@ -180,12 +180,19 @@ int main(int argc, char *argv[]) {
         goto cleanup_without_slot_array;
     };
 
-    uint64_t *latencies = create_latencies_buff();
+    uint64_t *latencies = create_samples_buff();
     if (latencies == NULL) {
         fprintf(stderr, "Failed to allocate laenty array\n");
         return_code = -1;
         goto cleanup_without_latencies;
     }
+    uint64_t *timestamps = create_samples_buff();
+    if(timestamps == NULL) {
+        fprintf(stderr, "Failed to allocate samples array\n");
+        return_code = -1;
+        goto cleanup_without_timestamps;
+    }
+
     uint64_t seq_block = 0;
     uint64_t start_warm_up = now_ns();
     while (now_ns() - start_warm_up < WARMUP_NS) {
@@ -219,6 +226,7 @@ int main(int argc, char *argv[]) {
         }
         uint64_t after = now_ns();
         latencies[ops] = after - slots[cid].before;
+        timestamps[ops] = after - start;
         ops++;
 
         slots[cid].before = now_ns();
@@ -242,7 +250,7 @@ int main(int argc, char *argv[]) {
             goto cleanup;
         }
     }
-    if(write_csv_latencies(config.csv, latencies, ops)) {
+    if(write_csv_samples(config.csv, timestamps,latencies, ops)) {
         return_code = -1;
         goto cleanup;
     }
@@ -264,6 +272,7 @@ cleanup:
     free_slot_array(config.qd, slots);
     close(fd);
     free(latencies);
+    free(timestamps);
     return return_code;
 
 
@@ -274,6 +283,14 @@ cleanup_without_slot_array:
 
 cleanup_without_latencies:
     free_slot_array(config.qd, slots);
+    io_uring_queue_exit(&ring);
+    close(fd);
+    return return_code;
+
+
+cleanup_without_timestamps:
+    free_slot_array(config.qd, slots);
+    free(latencies);
     io_uring_queue_exit(&ring);
     close(fd);
     return return_code;
