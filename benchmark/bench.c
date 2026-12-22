@@ -104,7 +104,7 @@ int main(int argc, char *argv[]) {
     while (now_ns() - start_warm_up < WARMUP_NS) {
         uint64_t slba = get_next_slba(&seq_lba, config);
         if (coex_io(&dev, slba, &slots[0].buffer, config.isWrite) == -1) {
-            fprintf(stderr, "Coex %s failed SLBA: %" PRIu64 "\n", argv[1], slba);
+            fprintf(stderr, "Coex warump failed SLBA: %" PRIu64 "\n", slba);
             return_code = -1;
             goto cleanup;
         }
@@ -114,7 +114,8 @@ int main(int argc, char *argv[]) {
         uint64_t slba = get_next_slba(&seq_lba, config);
         uint64_t before = now_ns();
         slots[i].before = before;
-        if (coex_async_io(&dev, slba, &slots[i].buffer, config.isWrite, i) == -1) {
+        // Warumps immer read (turbowritebuffer)
+        if (coex_async_io(&dev, slba, &slots[i].buffer, 0, i) == -1) {
             fprintf(stderr, "Coex %s async failed SLBA %" PRIu64 "\n", argv[1], slba);
             return_code = -1;
             goto cleanup;

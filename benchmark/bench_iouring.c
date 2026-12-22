@@ -197,8 +197,8 @@ int main(int argc, char *argv[]) {
     uint64_t start_warm_up = now_ns();
     while (now_ns() - start_warm_up < WARMUP_NS) {
         uint64_t block_offset = get_next_block_offset(&seq_block, config);
-        if (uring_io(&ring, fd, slots[0].buffer, block_offset, config.isWrite) < 0) {
-            fprintf(stderr, "Io_uring warm up %s failed offset: %" PRIu64 "\n", argv[1], block_offset);
+        if (uring_io(&ring, fd, slots[0].buffer, block_offset, 0) < 0) {
+            fprintf(stderr, "Io_uring warm up failed offset: %" PRIu64 "\n", block_offset);
             return_code = -1;
             goto cleanup;
         }

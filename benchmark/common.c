@@ -162,7 +162,7 @@ int write_csv_samples(const char *path, const uint64_t *timestamps,const uint64_
 
 int write_csv_summary(const struct bench_stats *stats, const char* name, const struct bench_config *config) {
     FILE *file;
-    file = fopen("../summary.csv", "a");
+    file = fopen("../ts_summary.csv", "a");
 
     if (file == NULL) {
         perror("fopen failed");
